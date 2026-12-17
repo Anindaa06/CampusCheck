@@ -3,9 +3,11 @@ import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import { createAuthRouter } from './routes/auth.js';
+import { createEventsRouter } from './routes/events.js';
 import { userRepository } from './repositories/user-repository.js';
+import { eventRepository } from './repositories/event-repository.js';
 
-function createApp({ repository = userRepository } = {}) {
+function createApp({ repository = userRepository, events = eventRepository } = {}) {
   const app = express();
 
   app.use(helmet());
@@ -21,6 +23,7 @@ function createApp({ repository = userRepository } = {}) {
   });
 
   app.use('/auth', createAuthRouter({ repository }));
+  app.use('/events', createEventsRouter({ repository: events }));
 
   app.use((err, req, res, _next) => {
     req.log?.error({ err }, 'Unhandled request error');
