@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { authenticate } from '../middleware/authenticate.js';
+import { createRedisRateLimit, loginRateLimitKey } from '../middleware/redis-rate-limit.js';
 
 const signupSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -42,7 +43,7 @@ function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
 
-export function createAuthRouter({ repository }) {
+export function createAuthRouter({ repository, redis }) {
   const router = Router();
 
   router.post('/signup', asyncRoute(async (req, res) => {
@@ -75,7 +76,12 @@ export function createAuthRouter({ repository }) {
     res.status(201).json({ user: publicUser(user), token: createToken(user) });
   }));
 
-  router.post('/login', asyncRoute(async (req, res) => {
+  router.post('/login', createRedisRateLimit({
+    redis,
+    limit: 10,
+    windowSeconds: 15 * 60,
+    key: loginRateLimitKey,
+  }), asyncRoute(async (req, res) => {
     const input = loginSchema.parse(req.body);
     const user = await repository.findByEmail(input.email.toLowerCase());
     const passwordMatches = user

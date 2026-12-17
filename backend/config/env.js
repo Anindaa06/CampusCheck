@@ -12,6 +12,7 @@ const envSchema = z.object({
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32),
   QR_SECRET: z.string().min(32),
+  QR_WINDOW_SECONDS: z.coerce.number().int().min(1).max(3600).default(20),
   ALLOWED_EMAIL_DOMAIN: z.string().min(1),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   FACULTY_EMAIL: z.string().email().optional(),

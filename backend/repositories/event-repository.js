@@ -60,14 +60,43 @@ export const eventRepository = {
   },
 
   async transitionStatus(eventId, facultyId, fromStatus, toStatus) {
-    const { rows } = await pool.query(
-      `UPDATE events
-       SET status = $4,
-           ended_at = CASE WHEN $4 = 'ENDED' THEN now() ELSE ended_at END
-       WHERE id = $1 AND faculty_id = $2 AND status = $3
-       RETURNING ${columns}`,
-      [eventId, facultyId, fromStatus, toStatus],
-    );
-    return rows[0] || null;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: currentRows } = await client.query(
+        `SELECT ${columns} FROM events WHERE id = $1 AND faculty_id = $2 FOR UPDATE`,
+        [eventId, facultyId],
+      );
+      const current = currentRows[0];
+      if (!current || current.status !== fromStatus) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      let finalCount = current.final_count;
+      if (toStatus === 'ENDED') {
+        const { rows: countRows } = await client.query(
+          'SELECT count(*)::integer AS count FROM checkins WHERE event_id = $1',
+          [eventId],
+        );
+        finalCount = countRows[0].count;
+      }
+
+      const { rows } = await client.query(
+        `UPDATE events SET status = $3,
+            ended_at = CASE WHEN $3 = 'ENDED' THEN now() ELSE ended_at END,
+            final_count = $4
+         WHERE id = $1 AND faculty_id = $2
+         RETURNING ${columns}`,
+        [eventId, facultyId, toStatus, finalCount],
+      );
+      await client.query('COMMIT');
+      return rows[0] || null;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 };

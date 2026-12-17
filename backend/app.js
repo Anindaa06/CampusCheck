@@ -4,10 +4,20 @@ import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import { createAuthRouter } from './routes/auth.js';
 import { createEventsRouter } from './routes/events.js';
+import { createCheckinRouter } from './routes/checkin.js';
 import { userRepository } from './repositories/user-repository.js';
 import { eventRepository } from './repositories/event-repository.js';
+import { checkinRepository } from './repositories/checkin-repository.js';
+import { redis as defaultRedis } from './db/redis.js';
+import { qrTokenService as defaultQrTokenService } from './src/services/qrToken.js';
 
-function createApp({ repository = userRepository, events = eventRepository } = {}) {
+function createApp({
+  repository = userRepository,
+  events = eventRepository,
+  checkins = checkinRepository,
+  redisClient = defaultRedis,
+  qrTokens = defaultQrTokenService,
+} = {}) {
   const app = express();
 
   app.use(helmet());
@@ -22,8 +32,14 @@ function createApp({ repository = userRepository, events = eventRepository } = {
     res.status(200).json({ status: 'ok' });
   });
 
-  app.use('/auth', createAuthRouter({ repository }));
-  app.use('/events', createEventsRouter({ repository: events }));
+  app.use('/auth', createAuthRouter({ repository, redis: redisClient }));
+  app.use('/events', createEventsRouter({
+    repository: events,
+    registrations: checkins,
+    redis: redisClient,
+    qrTokens,
+  }));
+  app.use('/checkin', createCheckinRouter({ repository: checkins, redis: redisClient, qrTokens }));
 
   app.use((err, req, res, _next) => {
     req.log?.error({ err }, 'Unhandled request error');

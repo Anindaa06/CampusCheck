@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { env } from '../config/env.js';
 import { createApp } from '../app.js';
+import { FakeRedis } from './support/fake-redis.js';
 
 const facultyId = '00000000-0000-4000-8000-000000000001';
 const otherFacultyId = '00000000-0000-4000-8000-000000000002';
@@ -79,7 +80,7 @@ describe('event CRUD and state transitions', () => {
         return event;
       },
     };
-    app = createApp({ events: repository });
+    app = createApp({ events: repository, redisClient: new FakeRedis() });
   });
 
   async function createAsFaculty(overrides = {}) {

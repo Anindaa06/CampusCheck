@@ -34,7 +34,7 @@ function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
 
-export function createEventsRouter({ repository }) {
+export function createEventsRouter({ repository, registrations, redis, qrTokens }) {
   const router = Router();
   router.use(authenticate);
 
@@ -42,6 +42,38 @@ export function createEventsRouter({ repository }) {
     const input = createEventSchema.parse(normalizeStartsAt(req.body));
     const event = await repository.createEvent({ ...input, facultyId: req.user.id });
     res.status(201).json(event);
+  }));
+
+  router.get('/:id/qr-token', requireRole('faculty'), asyncRoute(async (req, res) => {
+    const event = await repository.findById(req.params.id);
+    if (!event || event.faculty_id !== req.user.id) {
+      throw new AppError(404, 'Event not found');
+    }
+    if (event.status !== 'LIVE') {
+      throw new AppError(409, 'A QR token is available only for a LIVE event.');
+    }
+
+    const generated = qrTokens.generate(event.id);
+    await redis.set(`qr:${event.id}:${generated.window}`, '1', 'EX', 60);
+    res.status(200).json({
+      token: generated.token,
+      expiresInSeconds: generated.expiresInSeconds,
+    });
+  }));
+
+  router.post('/:id/register', requireRole('student'), asyncRoute(async (req, res) => {
+    const event = await repository.findById(req.params.id);
+    if (!event) throw new AppError(404, 'Event not found');
+    if (event.status === 'ENDED') {
+      throw new AppError(409, 'Cannot register for an ended event.');
+    }
+
+    const result = await registrations.registerStudent(event.id, req.user.id);
+    if (result.status === 'missing') throw new AppError(404, 'Event not found');
+    if (result.status === 'ended') {
+      throw new AppError(409, 'Cannot register for an ended event.');
+    }
+    res.status(200).json({ status: 'registered' });
   }));
 
   router.get('/', asyncRoute(async (req, res) => {
@@ -77,11 +109,21 @@ export function createEventsRouter({ repository }) {
 
   router.post('/:id/start', requireRole('faculty'), asyncRoute(async (req, res) => {
     const event = await transitionEvent(repository, req.params.id, req.user.id, 'start');
+    try {
+      await redis.set(`event:${event.id}:status`, event.status, 'EX', 60);
+    } catch (error) {
+      req.log?.error({ err: error, eventId: event.id }, 'Unable to cache event status');
+    }
     res.status(200).json(event);
   }));
 
   router.post('/:id/end', requireRole('faculty'), asyncRoute(async (req, res) => {
     const event = await transitionEvent(repository, req.params.id, req.user.id, 'end');
+    try {
+      await redis.set(`event:${event.id}:status`, event.status, 'EX', 60);
+    } catch (error) {
+      req.log?.error({ err: error, eventId: event.id }, 'Unable to cache event status');
+    }
     res.status(200).json(event);
   }));
 

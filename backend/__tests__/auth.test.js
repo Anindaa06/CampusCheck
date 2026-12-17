@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { createApp } from '../app.js';
+import { FakeRedis } from './support/fake-redis.js';
 
 const password = 'Passw0rd!';
 
@@ -48,7 +49,7 @@ describe('authentication API', () => {
         return users.get(id) || null;
       },
     };
-    app = createApp({ repository });
+    app = createApp({ repository, redisClient: new FakeRedis() });
   });
 
   it('signs up a student and returns a user without the password hash and a JWT', async () => {
@@ -105,6 +106,18 @@ describe('authentication API', () => {
 
     expect(response.status).toBe(401);
     expect(response.body.error).toBe('Invalid email or password');
+  });
+
+  it('rate limits login attempts by IP and email', async () => {
+    const attempts = [];
+    for (let index = 0; index < 11; index += 1) {
+      attempts.push(await request(app)
+        .post('/auth/login')
+        .send({ email: 'unknown@kiit.ac.in', password }));
+    }
+
+    expect(attempts.slice(0, 10).every((response) => response.status === 401)).toBe(true);
+    expect(attempts[10].status).toBe(429);
   });
 
   it('requires a token for /auth/me', async () => {
