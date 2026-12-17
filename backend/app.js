@@ -2,25 +2,41 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
-import './config/env.js';
+import { createAuthRouter } from './routes/auth.js';
+import { userRepository } from './repositories/user-repository.js';
 
-const app = express();
+function createApp({ repository = userRepository } = {}) {
+  const app = express();
 
-app.use(helmet());
-app.use(cors());
-app.use(pinoHttp());
-app.use(express.json());
+  app.use(helmet());
+  app.use(cors());
+  app.use(pinoHttp({
+    level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
+    redact: { paths: ['req.headers.authorization'], remove: true },
+  }));
+  app.use(express.json());
 
-app.get('/health', (_req, res) => {
-  res.status(200).json({ status: 'ok' });
-});
-
-app.use((err, req, res, _next) => {
-  req.log?.error({ err }, 'Unhandled request error');
-  res.status(err.statusCode || 500).json({
-    error: err.statusCode && err.statusCode < 500 ? err.message : 'Internal server error',
+  app.get('/health', (_req, res) => {
+    res.status(200).json({ status: 'ok' });
   });
-});
 
-export { app };
+  app.use('/auth', createAuthRouter({ repository }));
+
+  app.use((err, req, res, _next) => {
+    req.log?.error({ err }, 'Unhandled request error');
+    const isValidationError = err.name === 'ZodError';
+    const statusCode = err.statusCode || (isValidationError ? 400 : 500);
+    res.status(statusCode).json({
+      error: statusCode < 500
+        ? (isValidationError ? 'Invalid request body' : err.message)
+        : 'Internal server error',
+    });
+  });
+
+  return app;
+}
+
+const app = createApp();
+
+export { app, createApp };
 export default app;

@@ -14,6 +14,8 @@ const envSchema = z.object({
   QR_SECRET: z.string().min(32),
   ALLOWED_EMAIL_DOMAIN: z.string().min(1),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  FACULTY_EMAIL: z.string().email().optional(),
+  FACULTY_PASSWORD: z.string().min(8).optional(),
 });
 
 const result = envSchema.safeParse(process.env);
