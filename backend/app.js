@@ -10,6 +10,7 @@ import { eventRepository } from './repositories/event-repository.js';
 import { checkinRepository } from './repositories/checkin-repository.js';
 import { redis as defaultRedis } from './db/redis.js';
 import { qrTokenService as defaultQrTokenService } from './src/services/qrToken.js';
+import { createRealtimeService } from './services/realtime-service.js';
 
 function createApp({
   repository = userRepository,
@@ -17,6 +18,7 @@ function createApp({
   checkins = checkinRepository,
   redisClient = defaultRedis,
   qrTokens = defaultQrTokenService,
+  realtime = createRealtimeService(),
 } = {}) {
   const app = express();
 
@@ -38,8 +40,14 @@ function createApp({
     registrations: checkins,
     redis: redisClient,
     qrTokens,
+    realtime,
   }));
-  app.use('/checkin', createCheckinRouter({ repository: checkins, redis: redisClient, qrTokens }));
+  app.use('/checkin', createCheckinRouter({
+    repository: checkins,
+    redis: redisClient,
+    qrTokens,
+    realtime,
+  }));
 
   app.use((err, req, res, _next) => {
     req.log?.error({ err }, 'Unhandled request error');

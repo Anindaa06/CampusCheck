@@ -40,6 +40,10 @@ export class FakeRedis {
     return set.delete(String(member)) ? 1 : 0;
   }
 
+  async scard(key) {
+    return this.sets.get(key)?.size || 0;
+  }
+
   async eval(script, numberOfKeys, ...args) {
     const key = args[0];
     if (script.includes("redis.call('INCR'")) {

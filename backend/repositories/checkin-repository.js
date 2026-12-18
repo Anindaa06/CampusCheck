@@ -38,10 +38,26 @@ export const checkinRepository = {
             `INSERT INTO checkins (event_id, student_id)
              VALUES ($1, $2)
              ON CONFLICT (event_id, student_id) DO NOTHING
-             RETURNING student_id`,
+             RETURNING student_id, checked_in_at`,
             [eventId, studentId],
           );
-          return insertRows.length > 0;
+          if (insertRows.length === 0) return { inserted: false };
+
+          const { rows: studentRows } = await client.query(
+            `SELECT name, roll_no, branch, year FROM users WHERE id = $1`,
+            [studentId],
+          );
+          const student = studentRows[0];
+          return {
+            inserted: true,
+            student: {
+              name: student.name,
+              rollNo: student.roll_no,
+              branch: student.branch,
+              year: student.year,
+            },
+            checkedInAt: insertRows[0].checked_in_at,
+          };
         },
         async commit() {
           if (closed) return;

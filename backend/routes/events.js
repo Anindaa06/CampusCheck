@@ -34,7 +34,7 @@ function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
 
-export function createEventsRouter({ repository, registrations, redis, qrTokens }) {
+export function createEventsRouter({ repository, registrations, redis, qrTokens, realtime }) {
   const router = Router();
   router.use(authenticate);
 
@@ -74,6 +74,24 @@ export function createEventsRouter({ repository, registrations, redis, qrTokens 
       throw new AppError(409, 'Cannot register for an ended event.');
     }
     res.status(200).json({ status: 'registered' });
+  }));
+
+  router.get('/:id/dashboard', requireRole('faculty'), asyncRoute(async (req, res) => {
+    const ownerCheck = await repository.findById(req.params.id);
+    if (!ownerCheck || ownerCheck.faculty_id !== req.user.id) {
+      throw new AppError(404, 'Event not found');
+    }
+
+    const dashboard = await repository.getDashboardData(req.params.id);
+    if (!dashboard) throw new AppError(404, 'Event not found');
+    const headcount = await redis.scard(`event:${req.params.id}:checkedin`);
+    res.status(200).json({
+      event: dashboard.event,
+      headcount: Number(headcount),
+      checkedIn: dashboard.checkedIn,
+      registeredNotArrived: dashboard.registeredNotArrived,
+      checkinRate: dashboard.checkinRate,
+    });
   }));
 
   router.get('/', asyncRoute(async (req, res) => {
@@ -119,6 +137,11 @@ export function createEventsRouter({ repository, registrations, redis, qrTokens 
 
   router.post('/:id/end', requireRole('faculty'), asyncRoute(async (req, res) => {
     const event = await transitionEvent(repository, req.params.id, req.user.id, 'end');
+    try {
+      realtime.eventEnded(event.id, event.final_count);
+    } catch (error) {
+      req.log?.error({ err: error, eventId: event.id }, 'Unable to emit event ended update');
+    }
     try {
       await redis.set(`event:${event.id}:status`, event.status, 'EX', 60);
     } catch (error) {

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
+import { jest } from '@jest/globals';
 import { env } from '../config/env.js';
 import { createApp } from '../app.js';
 import { createQrTokenService } from '../src/services/qrToken.js';
@@ -27,6 +28,7 @@ describe('QR check-in and registration', () => {
   let checkins;
   let redis;
   let qrTokens;
+  let realtime;
   let clockState;
 
   beforeEach(() => {
@@ -82,20 +84,29 @@ describe('QR check-in and registration', () => {
           event: id === eventId ? event : null,
           async insert(studentIdValue) {
             if (checkins.failInsert) throw new Error('database insert failed');
-            if (checkins.rows.has(studentIdValue)) return false;
+            if (checkins.rows.has(studentIdValue)) return { inserted: false };
             checkins.rows.add(studentIdValue);
-            return true;
+            return {
+              inserted: true,
+              student: { name: 'Test Student', rollNo: '2205001', branch: 'CSE', year: 3 },
+              checkedInAt: new Date(clock()).toISOString(),
+            };
           },
           async commit() {},
           async rollback() {},
         };
       },
     };
+    realtime = {
+      checkin: jest.fn(),
+      eventEnded: jest.fn(),
+    };
     app = createApp({
       events: repository,
       checkins,
       redisClient: redis,
       qrTokens,
+      realtime,
     });
   });
 
@@ -136,6 +147,11 @@ describe('QR check-in and registration', () => {
     expect(duplicate.status).toBe(200);
     expect(duplicate.body).toEqual({ status: 'already_checked_in' });
     expect(checkins.rows.size).toBe(1);
+    expect(realtime.checkin).toHaveBeenCalledWith(
+      eventId,
+      expect.objectContaining({ student: expect.objectContaining({ name: 'Test Student' }) }),
+      1,
+    );
   });
 
   it('returns 410 when the QR Redis TTL expires while the token window is current', async () => {
@@ -173,6 +189,7 @@ describe('QR check-in and registration', () => {
       .set('Authorization', `Bearer ${facultyToken}`);
     expect(ended.status).toBe(200);
     expect(ended.body.final_count).toBe(1);
+    expect(realtime.eventEnded).toHaveBeenCalledWith(eventId, 1);
 
     await redis.del(`event:${eventId}:status`);
     const response = await scan(token, studentToken(2));

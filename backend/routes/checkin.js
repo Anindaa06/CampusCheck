@@ -34,7 +34,7 @@ async function removeReservedStudent(redis, setKey, studentId, req) {
   }
 }
 
-export function createCheckinRouter({ repository, redis, qrTokens }) {
+export function createCheckinRouter({ repository, redis, qrTokens, realtime }) {
   const router = Router();
 
   router.post('/', authenticate, requireRole('student'), createRedisRateLimit({
@@ -97,11 +97,16 @@ export function createCheckinRouter({ repository, redis, qrTokens }) {
       }
 
       try {
-        const inserted = await transaction.insert(req.user.id);
+        const insertion = await transaction.insert(req.user.id);
         await transaction.commit();
         transactionClosed = true;
-        if (!inserted) {
+        if (!insertion.inserted) {
           return res.status(200).json({ status: 'already_checked_in' });
+        }
+        try {
+          realtime.checkin(eventId, insertion, Number(headcount));
+        } catch (error) {
+          req.log?.error({ err: error, eventId }, 'Unable to emit check-in update');
         }
         return res.status(200).json({ status: 'checked_in', headcount: Number(headcount) });
       } catch {
