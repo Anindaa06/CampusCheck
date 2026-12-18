@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { stringify } from 'csv-stringify';
 import { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
 import { authenticate } from '../middleware/authenticate.js';
@@ -32,6 +35,23 @@ function normalizeStartsAt(input) {
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+}
+
+const attendanceColumns = [
+  'name',
+  'roll_no',
+  'branch',
+  'year',
+  'email',
+  'registered',
+  'checked_in',
+  'check_in_time',
+];
+
+function guardCsvFormulaInjection(value) {
+  if (value === null || value === undefined) return '';
+  const cell = value instanceof Date ? value.toISOString() : String(value);
+  return /^[=+\-@]/.test(cell) ? `'${cell}` : cell;
 }
 
 export function createEventsRouter({ repository, registrations, redis, qrTokens, realtime }) {
@@ -92,6 +112,45 @@ export function createEventsRouter({ repository, registrations, redis, qrTokens,
       registeredNotArrived: dashboard.registeredNotArrived,
       checkinRate: dashboard.checkinRate,
     });
+  }));
+
+  router.get('/:id/export.csv', requireRole('faculty'), asyncRoute(async (req, res) => {
+    const event = await repository.findById(req.params.id);
+    if (!event || event.faculty_id !== req.user.id) {
+      throw new AppError(404, 'Event not found');
+    }
+    if (event.status !== 'ENDED') {
+      throw new AppError(409, 'Attendance can be exported only after the event has ended.');
+    }
+
+    const attendance = await repository.streamAttendance(event.id);
+    const protectCells = new Transform({
+      objectMode: true,
+      transform(row, _encoding, callback) {
+        const safeRow = {};
+        for (const column of attendanceColumns) {
+          safeRow[column] = guardCsvFormulaInjection(row[column]);
+        }
+        callback(null, safeRow);
+      },
+    });
+    const csv = stringify({ header: true, columns: attendanceColumns });
+
+    res.status(200);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="attendance-${event.id}.csv"`);
+
+    try {
+      await pipeline(attendance.stream, protectCells, csv, res);
+    } catch (error) {
+      attendance.close?.();
+      if (res.headersSent) {
+        req.log?.error({ err: error, eventId: event.id }, 'Attendance CSV stream failed');
+        res.destroy(error);
+        return;
+      }
+      throw error;
+    }
   }));
 
   router.get('/', asyncRoute(async (req, res) => {

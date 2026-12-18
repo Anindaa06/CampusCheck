@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import QueryStream from 'pg-query-stream';
 
 const columns = `id, faculty_id, name, description, venue, starts_at, capacity,
   status, created_at, ended_at, final_count`;
@@ -105,6 +106,51 @@ export const eventRepository = {
     } finally {
       client.release();
     }
+  },
+
+  async streamAttendance(eventId) {
+    const client = await pool.connect();
+    let released = false;
+    const release = (error) => {
+      if (released) return;
+      released = true;
+      client.release(error);
+    };
+
+    const query = new QueryStream(
+      `SELECT u.name, u.roll_no, u.branch, u.year, u.email,
+              (r.student_id IS NOT NULL) AS registered,
+              (c.student_id IS NOT NULL) AS checked_in,
+              c.checked_in_at AS check_in_time
+       FROM (
+         SELECT event_id, student_id FROM registrations WHERE event_id = $1
+       ) r
+       FULL OUTER JOIN (
+         SELECT event_id, student_id, checked_in_at FROM checkins WHERE event_id = $1
+       ) c
+         ON c.event_id = r.event_id AND c.student_id = r.student_id
+       JOIN users u ON u.id = COALESCE(r.student_id, c.student_id)
+       ORDER BY u.name, u.roll_no`,
+      [eventId],
+    );
+    const stream = client.query(query);
+    stream.once('end', () => release());
+    stream.once('error', release);
+    stream.once('close', () => {
+      if (!stream.readableEnded) {
+        release(new Error('Attendance query stream closed before completion'));
+      } else {
+        release();
+      }
+    });
+
+    return {
+      stream,
+      close() {
+        stream.destroy();
+        release(new Error('Attendance CSV stream closed before completion'));
+      },
+    };
   },
 
   async updateEditableEvent(eventId, facultyId, updates) {
