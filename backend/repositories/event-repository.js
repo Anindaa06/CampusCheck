@@ -26,8 +26,11 @@ export const eventRepository = {
   async listForStudents() {
     const { rows } = await pool.query(
       `SELECT ${columns} FROM events
-       WHERE status = 'LIVE' AND starts_at > now()
-       ORDER BY starts_at, created_at`,
+       WHERE status <> 'DRAFT'
+         AND status <> 'ENDED'
+         AND (status = 'LIVE' OR starts_at > now())
+       ORDER BY CASE WHEN status = 'LIVE' THEN 0 ELSE 1 END,
+                starts_at ASC, created_at ASC`,
     );
     return rows;
   },

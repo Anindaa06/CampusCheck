@@ -58,7 +58,13 @@ describe('event CRUD and state transitions', () => {
       },
       async listForStudents() {
         return [...events.values()].filter((event) => (
-          event.status === 'LIVE' && new Date(event.starts_at) > new Date()
+          event.status !== 'DRAFT'
+          && event.status !== 'ENDED'
+          && (event.status === 'LIVE' || new Date(event.starts_at) > new Date())
+        )).sort((left, right) => (
+          Number(right.status === 'LIVE') - Number(left.status === 'LIVE')
+          || new Date(left.starts_at) - new Date(right.starts_at)
+          || new Date(left.created_at) - new Date(right.created_at)
         ));
       },
       async findById(id) {
@@ -110,7 +116,7 @@ describe('event CRUD and state transitions', () => {
     expect(response.status).toBe(400);
   });
 
-  it('lists only owned events for faculty and only upcoming LIVE events for students', async () => {
+  it('lists only owned events for faculty and all LIVE events for students', async () => {
     const ownDraft = await createAsFaculty();
     const otherDraft = await repository.createEvent({
       ...eventInput({ name: 'Other Faculty Draft' }),
@@ -139,7 +145,7 @@ describe('event CRUD and state transitions', () => {
     expect(facultyList.body.map((event) => event.id)).toEqual([ownDraft.id, ownLive.id, pastLive.id]);
     expect(facultyList.body.map((event) => event.id)).not.toContain(otherDraft.id);
     expect(studentList.status).toBe(200);
-    expect(studentList.body.map((event) => event.id)).toEqual([ownLive.id]);
+    expect(studentList.body.map((event) => event.id)).toEqual([pastLive.id, ownLive.id]);
   });
 
   it('allows faculty owners to view events and students to view non-DRAFT events only', async () => {
