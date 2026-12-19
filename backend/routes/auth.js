@@ -1,25 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
-import { z } from 'zod';
 import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { createRedisRateLimit, loginRateLimitKey } from '../middleware/redis-rate-limit.js';
-
-const signupSchema = z.object({
-  name: z.string().trim().min(1).max(100),
-  rollNo: z.string().trim().min(1).max(50),
-  branch: z.string().trim().min(1).max(50),
-  year: z.number().int().min(1).max(10),
-  email: z.string().trim().email().max(320),
-  password: z.string().min(8).max(128),
-});
-
-const loginSchema = z.object({
-  email: z.string().trim().email().max(320),
-  password: z.string().min(1).max(128),
-});
+import { loginSchema, signupSchema } from '../validators/auth.js';
 
 const publicUser = (user) => ({
   id: user.id,

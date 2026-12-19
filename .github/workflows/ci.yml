@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend lint, migration, and tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: campuscheck_test
+          POSTGRES_USER: campuscheck
+          POSTGRES_PASSWORD: campuscheck
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U campuscheck -d campuscheck_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      PORT: 4000
+      DATABASE_URL: postgresql://campuscheck:campuscheck@localhost:5432/campuscheck_test
+      DATABASE_URL_TEST: postgresql://campuscheck:campuscheck@localhost:5432/campuscheck_test
+      REDIS_URL: redis://localhost:6379/1
+      REDIS_URL_TEST: redis://localhost:6379/1
+      JWT_SECRET: campuscheck-ci-jwt-secret-value-long-enough-for-tests
+      QR_SECRET: campuscheck-ci-qr-secret-value-long-enough-for-tests
+      QR_WINDOW_SECONDS: 20
+      ALLOWED_EMAIL_DOMAIN: kiit.ac.in
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Lint backend
+        working-directory: backend
+        run: npm run lint
+      - name: Apply database migrations
+        working-directory: backend
+        run: npm run migrate
+      - name: Run backend tests with coverage
+        working-directory: backend
+        run: npm run test:coverage
+
+  frontend:
+    name: Frontend lint, tests, and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Lint frontend
+        working-directory: frontend
+        run: npm run lint
+      - name: Run frontend smoke tests
+        working-directory: frontend
+        run: npm test
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build

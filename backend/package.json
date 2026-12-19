@@ -11,7 +11,11 @@
     "start": "node server.js",
     "lint": "eslint .",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand",
+    "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --selectProjects unit",
+    "test:integration": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --selectProjects integration",
+    "test:coverage": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --coverage",
     "migrate": "node scripts/migrate.js",
+    "db:create-test": "node scripts/create-test-database.js",
     "seed:faculty": "node scripts/seed-faculty.js"
   },
   "dependencies": {

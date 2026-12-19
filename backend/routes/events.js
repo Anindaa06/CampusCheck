@@ -2,25 +2,11 @@ import { Router } from 'express';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { stringify } from 'csv-stringify';
-import { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/require-role.js';
 import { transitionEvent, updateEvent } from '../services/event-service.js';
-
-const eventFields = {
-  name: z.string().trim().min(1).max(200),
-  description: z.string().max(2000),
-  venue: z.string().trim().min(1).max(200),
-  starts_at: z.string().datetime({ offset: true }),
-  capacity: z.number().int().positive(),
-};
-
-const createEventSchema = z.object(eventFields).strict();
-const updateEventSchema = z.object(eventFields)
-  .partial()
-  .strict()
-  .refine((input) => Object.keys(input).length > 0, 'At least one event field is required');
+import { createEventSchema, updateEventSchema } from '../validators/events.js';
 
 function normalizeStartsAt(input) {
   if (

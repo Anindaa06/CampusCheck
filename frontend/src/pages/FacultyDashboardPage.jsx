@@ -10,6 +10,10 @@ import Notice from '../components/Notice.jsx';
 import PageHeading from '../components/PageHeading.jsx';
 import StatusPill from '../components/StatusPill.jsx';
 
+function formatLocalTime(value) {
+  return new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 export default function FacultyDashboardPage() {
   const { eventId } = useParams();
   const { token } = useAuth();
@@ -78,9 +82,9 @@ export default function FacultyDashboardPage() {
         <div className="h-64 w-full" role="img" aria-label="Check-in rate line chart">
           <ResponsiveContainer width="100%" height="100%"><LineChart data={data.checkinRate} margin={{ top: 8, right: 12, bottom: 4, left: -20 }}>
             <CartesianGrid stroke="#e8ece9" strokeDasharray="4 4" />
-            <XAxis dataKey="minute" tick={{ fill: '#77827d', fontSize: 11 }} />
+            <XAxis dataKey="minute" tickFormatter={formatLocalTime} tick={{ fill: '#77827d', fontSize: 11 }} />
             <YAxis allowDecimals={false} tick={{ fill: '#77827d', fontSize: 11 }} />
-            <Tooltip />
+            <Tooltip labelFormatter={formatLocalTime} />
             <Line type="monotone" dataKey="count" name="Check-ins" stroke="#176b4d" strokeWidth={3} dot={{ r: 3 }} />
           </LineChart></ResponsiveContainer>
         </div>

@@ -2,7 +2,7 @@
 
 Real-time QR event check-in system for a college campus.
 
-![CI](https://github.com/<your-username>/campuscheck/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/Anindaa06/CampusCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/Anindaa06/CampusCheck/actions/workflows/ci.yml)
 
 **Live demo:** <https://your-live-link-here>
 **Demo faculty login:** `faculty@<college-domain>` / `<demo-password>`
@@ -232,12 +232,16 @@ Indexes exist on `event_id` and `student_id` for `registrations` and `checkins`.
 
 ```bash
 cd backend
+npm ci
+npm run db:create-test          # create campuscheck_test if needed, then migrate it
 npm run test:unit
-npm run test:integration
+npm run test:integration        # reads DATABASE_URL_TEST + REDIS_URL_TEST from root .env
 npm run test:coverage
 ```
 
-Covered: auth, event state transitions, check-in logic, token expiry (injected clock), previous-window acceptance, duplicate scans, ended-event rejection, and a concurrency test (capacity 10, 50 simultaneous scans, exactly 10 succeed).
+Copy `.env.example` to `.env` at the repository root and set the local database password before these commands. It defines a separate `campuscheck_test` URL and Redis database 1. The integration setup loads these values with dotenv unless the environment already provides them (as in CI), refuses database names that do not end in `_test`, and truncates the test database and Redis database between tests. Unit tests cover auth and event validators, the QR token service with an injected clock, and mocked route behavior. Integration tests cover auth, event transitions, valid and duplicate check-ins, token expiry, previous-window acceptance, two-windows-old rejection, ended-event rejection, capacity enforcement, and 50 simultaneous check-ins at capacity 10 (exactly 10 successes and 10 database rows).
+
+`npm run test:coverage` runs both suites and enforces 70% coverage thresholds for branches, functions, lines, and statements. Integration tests fail with a clear setup error if their dedicated test service URLs are missing; no tests are silently skipped.
 
 GitHub Actions runs lint and tests for backend and frontend on every push and pull request, using Postgres and Redis service containers.
 

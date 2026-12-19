@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requireRole } from '../middleware/require-role.js';
 import { checkinRateLimitKey, createRedisRateLimit } from '../middleware/redis-rate-limit.js';
+import { checkinSchema } from '../validators/checkin.js';
 
 export const CHECKIN_LUA = `
   local key = KEYS[1]
@@ -19,8 +19,6 @@ export const CHECKIN_LUA = `
   redis.call('SADD', key, studentId)
   return {1, count + 1}
 `;
-
-const checkinSchema = z.object({ token: z.string().min(1) }).strict();
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
